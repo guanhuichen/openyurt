@@ -53,6 +53,20 @@ func (c *closableConn) Close() error {
 // DialFunc is a shorthand for signature of net.DialContext.
 type DialFunc func(ctx context.Context, network, address string) (net.Conn, error)
 
+// dialAddrOverride, when non-empty, forces every connection created by any
+// Dialer to actually connect to this address(host:port) instead of the
+// requested one. It is used for L4-accelerated pass-through: the TCP target is
+// redirected to the acceleration domain while TLS SNI and certificate
+// verification still use the original --server-addr(the tls.Config is left
+// untouched). It must be set once at startup before any Dialer is created.
+var dialAddrOverride string
+
+// SetDialAddrOverride sets the global dial address override. It must be called
+// once during startup, before any Dialer is created, so it needs no locking.
+func SetDialAddrOverride(addr string) {
+	dialAddrOverride = addr
+}
+
 // Dialer opens connections through Dial and tracks them.
 type Dialer struct {
 	dial DialFunc
@@ -122,7 +136,14 @@ func (d *Dialer) Dial(network, address string) (net.Conn, error) {
 
 // DialContext creates a new tracked connection.
 func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	conn, err := d.dial(ctx, network, address)
+	// L4-accelerated pass-through: redirect the actual TCP target to the
+	// acceleration address while keeping the original address as the tracking
+	// key, so TLS SNI/cert verification and Close(originalAddr) still work.
+	dialAddress := address
+	if dialAddrOverride != "" {
+		dialAddress = dialAddrOverride
+	}
+	conn, err := d.dial(ctx, network, dialAddress)
 	if err != nil {
 		if klog.V(3).Enabled() {
 			d.mu.Lock()
@@ -149,6 +170,9 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	d.mu.Unlock()
 
 	klog.Infof("create a connection from %s to %s, total %d connections in %s dialer", conn.LocalAddr().String(), address, size, d.name)
+	if dialAddrOverride != "" {
+		klog.Infof("dial addr override active: tracked as %s but TCP actually connected to %s (real peer %s) in %s dialer", address, dialAddrOverride, conn.RemoteAddr().String(), d.name)
+	}
 	metrics.Metrics.IncClosableConns(address)
 	return closable, nil
 }

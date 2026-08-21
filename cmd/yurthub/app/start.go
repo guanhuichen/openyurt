@@ -83,6 +83,15 @@ func NewCmdStartYurtHub(stopCh <-chan struct{}) *cobra.Command {
 // Run runs the YurtHubConfiguration. This should never exit
 func Run(cfg *config.YurtHubConfiguration, stopCh <-chan struct{}) error {
 	trace := 1
+
+	// L4-accelerated pass-through: redirect the actual TCP dial target to the
+	// acceleration address while TLS SNI/cert verification stay on --server-addr.
+	// Must be set before any Dialer is created(cert manager & transport manager).
+	if len(cfg.ServerDialAddr) != 0 {
+		util.SetDialAddrOverride(cfg.ServerDialAddr)
+		klog.Infof("dial addr override enabled: TCP will connect %s while TLS SNI/cert stay on server-addr", cfg.ServerDialAddr)
+	}
+
 	klog.Infof("%d. register cert managers", trace)
 	certManager, err := hubself.NewYurtHubCertManager(cfg)
 	if err != nil {

@@ -61,6 +61,7 @@ import (
 type YurtHubConfiguration struct {
 	LBMode                            string
 	RemoteServers                     []*url.URL
+	ServerDialAddr                    string
 	YurtHubServerAddr                 string
 	YurtHubCertOrganizations          []string
 	YurtHubProxyServerAddr            string
@@ -146,6 +147,7 @@ func Complete(options *options.YurtHubOptions) (*YurtHubConfiguration, error) {
 	cfg := &YurtHubConfiguration{
 		LBMode:                            options.LBMode,
 		RemoteServers:                     us,
+		ServerDialAddr:                    options.ServerDialAddr,
 		YurtHubServerAddr:                 hubServerAddr,
 		YurtHubCertOrganizations:          hubCertOrgs,
 		YurtHubProxyServerAddr:            proxyServerAddr,
